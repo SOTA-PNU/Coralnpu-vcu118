@@ -312,6 +312,25 @@ CoralNPU (상류 `google-coral/coralnpu` @ 15573b69) 를 AMD VCU118 (xcvu9p-flga
 - 다음: 보드 12 V(J15) 연결·전원 스위치 확인 → 완전 전원 재투입 → 재시험. 안 되면 PCIe 슬롯에서 빼고 11/10 상태로 시험
 - 영향: 호스트 CPU·GPU 사용량 측정(모델 추론 중)이 보류됨
 
+## [11/30] 보드 전원 재투입으로 DDR4 복구, 0014 빌드 시작
+
+- 주간 board-test 가 11/16 · 11/23 · 11/30 세 번 연속 실패. 셋 다 program · RVV · matmul 은 통과, models 에서
+  `GPIO DATA_IN = 0x00000006 calibrated=0 ctrl-out-of-reset=1` → "DDR not calibrated after 5 s" (11/17 과 같은 증상)
+- 보드 SW1 로 전원만 껐다 켬(서버는 켜 둔 채) → `coral program` → 보정 0.2 s 에 완료
+- 서버에서 4종 재확인 (UART 75.1 KB/s, 줄 체크섬 전부 일치, 재동기화 0)
+
+| 모델 | 적재 | 추론 | argmax | 디버거 대조 |
+|---|---|---|---|---|
+| lenet5 | 10.9 s | 560.6 ms | 7 | 17/17 |
+| charrnn | 27.5 s | 3151.5 ms | 53 | 17/17 |
+| vgg | 211.2 s | 81499.6 ms | 92 | 17/17 |
+| yolo | 164.1 s | 벽시계 728 s | 959 | 16/16 |
+
+- 원인은 미확정. 11/11 슬롯 장착(전원 재투입 포함) 이후 생겼고 SW1 재투입으로 풀림 → 전원 순서·공급 쪽 의심.
+  서버 재부팅(PCIe rescan 용) 때 재발하는지 볼 것
+- 17:25 0014(PCIe) 빌드 시작 (VM, 84c6a25, 0014 적용 확인). VM 은 꺼져 있었음 → headless 시작,
+  공유 폴더 `coral` 을 옮겨진 `Coralnpu-vcu118\vmshare` 로 transient 연결
+
 ## [진행 예정]
 
 - (보류) 매트릭스 판: VU13P 급 보드에서. `vcu118_vme_test` 는 준비돼 있음
