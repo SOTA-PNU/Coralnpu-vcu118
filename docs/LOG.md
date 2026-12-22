@@ -337,7 +337,7 @@ CoralNPU (상류 `google-coral/coralnpu` @ 15573b69) 를 AMD VCU118 (xcvu9p-flga
   - Vivado 판정: "All user specified timing constraints are met"
   - WNS: clk_main 0.043 ns, pcie_aclk(250 MHz) 0.060 ns, pipe_clk 0.320 ns, GT 내부 클럭 하나 0.000 ns → 통과지만 여유가 작음
   - LUT 47.82 % (0013 은 45.60 %), BRAM 91.5, URAM 192, DSP 395
-  - 빌드 뒤의 up · rvv · matmul · model 단계 FAIL 은 VM 에 보드가 없어서임. **0014 는 아직 보드에 올리지 않음**
+  - 빌드 뒤의 up · rvv · matmul · model 단계 FAIL 은 VM 에 보드가 없어서임. 보드 시험은 아래
 - VM 메일박스 정지: `/media/sf_coral` 이 마운트되지 않은 빈 폴더(root:root)였음. `sota` 는 이미 vboxsf 그룹이라 권한 문제는 아님
   - `sudo mount -t vboxsf -o uid=1000,gid=999 coral /media/sf_coral` 로 복구 (VM 재부팅하면 풀림)
   - VBox.log 에는 부팅 21 s 에 자동 마운트 성공으로 남아 있음. 이후 풀린 이유는 미확인
@@ -345,7 +345,26 @@ CoralNPU (상류 `google-coral/coralnpu` @ 15573b69) 를 AMD VCU118 (xcvu9p-flga
   - 12/11 에 서버에 두 번째 Digilent JTAG(210308AE61FF) 이 연결됨. 우리 보드는 210308ABAD74
   - `program.tcl` 과 OpenOCD cfg 는 시리얼을 지정하지 않음 → 다른 보드에 붙었을 가능성 의심, 미검증.
     확인 방법: 시리얼을 고정하고 같은 시험을 돌려 통과하는지 볼 것
-  - 시리얼 고정은 보류 중. 0014 를 올리기 전에 먼저 해야 함
+  - 같은 날 시리얼을 고정함 (아래)
+- **JTAG 시리얼 고정** (1b8da36): `config.sh` 의 `JTAG_SERIAL=210308ABAD74` 를 `program.tcl` · OpenOCD · `ddr_run.py` 에 전달
+  - JTAG 두 개가 다 꽂힌 상태에서 0013 으로 program · RVV · matmul · lenet5 통과. 최종 확인은 12/28 주간 CI
+  - 두 번째 JTAG 는 같은 허브에 CP2108 이 있어 ZCU102 로 추정
+- **0014 를 보드에 올림.** RVV · matmul 은 0013 과 사이클까지 같고, DDR4 보정 0.2 s. 모델 4종 통과, argmax 와 디버거 대조 모두 이전과 같음
+
+| 모델 | 0013 추론 | 0014 추론 | 차이 | argmax | 디버거 대조 |
+|---|---|---|---|---|---|
+| lenet5 | 560.6 ms | 605.1 ms | +7.9 % | 7 | 17/17 |
+| charrnn | 3151.5 ms | 3483.2 ms | +10.5 % | 53 | 17/17 |
+| vgg | 81499.6 ms | 88417 ms (카운터 1회 넘침 보정) | +8.5 % | 92 | 17/17 |
+| yolo | 벽시계 728 s | 벽시계 794 s | +9.1 % | 959 | 16/16 |
+
+- DDR4 를 쓰는 모델만 8~10 % 느려짐. SoC→DDR4 경로에 추가된 크로스바·클럭 변환의 지연으로 의심, 미검증.
+  확인 방법: DDR4 단일 읽기 지연 사이클을 0013 과 0014 에서 재서 비교
+- 첫 적재 시도는 실패했고 그때의 시험은 0013 결과라 버림: `coral program` 에 상대 경로를 주면 Vivado 가 out/ 에서 돌아 파일을 못 찾음 → 절대 경로로 바꾸게 수정
+- 서버 `out/` 기본 비트스트림을 0014 로 교체, SHA256SUMS 갱신. 0013 은 `chip_0013.bit` · `SHA256SUMS.0013` 으로 보관
+- **PCIe 는 아직 미인식:** `lspci -d 10ee:` 비어 있음. CPU x16 루트 포트(00:01.0)가 목록에 없음(11/11 부팅 때 응답하는 장치가 없어 숨겨진 것으로 추정)
+  → 0014 를 올린 상태로 서버 웜 리부트 필요할 가능성이 큼. 공용 서버라 일정 조율 후 진행
+
 
 ## [진행 예정]
 

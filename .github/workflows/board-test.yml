@@ -1,7 +1,7 @@
 name: board-test
 
 # Runs the VCU118 on the lab server sota-AIP (192.168.1.150), where the board
-# hangs off USB: program the 0013 bitstream, RVV and matmul regressions, then
+# hangs off USB: program the 0014 (PCIe) bitstream, RVV and matmul regressions, then
 # the IREE models with the UART loader and the board's own UART output.
 #
 # Self-hosted only: GitHub's cloud runners cannot reach the board (campus

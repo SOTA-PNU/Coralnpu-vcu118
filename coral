@@ -288,6 +288,7 @@ prog_vivado() {
 cmd_program() {
   local bit="${1:-${OUT}/chip_vcu118_${CONFIG}.bit}"
   [[ -f "${bit}" ]] || die "bitstream not found: ${bit} (run ./coral build)"
+  bit="$(readlink -f "${bit}")"   # vivado runs in out/, a relative path would not resolve
   info "programming ${bit} via hw_server ${HW_SERVER}"
   local v; v="$(prog_vivado)"
   (cd "${OUT}" && eval "${v}" -mode batch -nojournal -nolog -notrace \
