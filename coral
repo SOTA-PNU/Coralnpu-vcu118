@@ -27,7 +27,7 @@
 #                             chip_vcu118.sv and print the board pins
 #                             -> out/pcie_probe.txt (minutes)
 #
-# Environment overrides: CONFIG, HW_SERVER, UART_DEV, BOARD_SSH* (see config.sh).
+# Environment overrides: CONFIG, HW_SERVER, UART_DEV, JTAG_SERIAL, BOARD_SSH* (see config.sh).
 set -euo pipefail
 source "$(dirname "$(readlink -f "$0")")/config.sh"
 
@@ -291,7 +291,7 @@ cmd_program() {
   info "programming ${bit} via hw_server ${HW_SERVER}"
   local v; v="$(prog_vivado)"
   (cd "${OUT}" && eval "${v}" -mode batch -nojournal -nolog -notrace \
-      -source "\"${ROOT}/vivado/program.tcl\"" -tclargs "\"${bit}\"" "${HW_SERVER}")
+      -source "\"${ROOT}/vivado/program.tcl\"" -tclargs "\"${bit}\"" "${HW_SERVER}" "${JTAG_SERIAL}")
   # A local hw_server keeps the USB-JTAG open; OpenOCD needs it free.
   # (only our own: on a shared server other users may run hw_server too)
   # cs_server too: left behind it can spin at 100% CPU for hours (seen 10/30).
@@ -320,21 +320,23 @@ cmd_load() {
       die "your hw_server holds the JTAG cable. Close Vivado Hardware Manager or: pkill -u \$USER -x hw_server"
     die "another user's hw_server ($(pgrep -a -x hw_server | head -n1)) holds the JTAG cable; ask them to close it"
   fi
-  local cfg entry
+  local cfg entry ocd
   cfg="$(openocd_cfg)"
   entry="$(readelf -h "${elf}" | awk '/Entry point address/ {print $4}')"
   info "loading ${elf} (entry ${entry})"
+  ocd=(openocd)
+  [[ -z "${JTAG_SERIAL}" ]] || ocd+=(-c "adapter serial ${JTAG_SERIAL}")
   # "reset halt" (ndmreset + haltreq) first: a program that returned from
   # main ends in mpause, which sets a sticky halted flag that only a core
   # reset clears; a plain resume then does nothing (seen 2026-10-19).
-  if ! openocd -f "${cfg}" \
+  if ! "${ocd[@]}" -f "${cfg}" \
       -c "reset halt" \
       -c "load_image ${elf}" \
       -c "verify_image ${elf}" \
       -c "resume ${entry}" \
       -c "shutdown"; then
     echo "WARN: load with reset failed; retrying without reset" >&2
-    openocd -f "${cfg}" \
+    "${ocd[@]}" -f "${cfg}" \
       -c "load_image ${elf}" \
       -c "verify_image ${elf}" \
       -c "resume ${entry}" \
@@ -440,7 +442,7 @@ cmd_model() {
     die "hw_server holds the JTAG cable. Close Vivado Hardware Manager or: pkill -u \$USER -x hw_server"
   fi
   # DDR segments go over the USB-UART (~90 KB/s); JTAG alone is ~1.3 KB/s.
-  python3 "${ROOT}/tools/ddr_run.py" --cfg "$(openocd_cfg)" --uart "$(find_uart)" "${elf}" "$@"
+  python3 "${ROOT}/tools/ddr_run.py" --cfg "$(openocd_cfg)" --serial "${JTAG_SERIAL}" --uart "$(find_uart)" "${elf}" "$@"
 }
 
 # ---------------------------------------------------------------------------

@@ -535,6 +535,8 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("elf")
     ap.add_argument("--cfg", default="out/openocd_vcu118.cfg")
+    ap.add_argument("--serial", default="",
+                    help="serial of the USB-JTAG adapter to use (default: the first one found)")
     ap.add_argument("--chunk", type=lambda x: int(x, 0), default=0x80000,
                     help="bytes per JTAG transfer (<= %#x)" % BUF_MAX)
     ap.add_argument("--timeout", type=int, default=900, help="run time limit, s")
@@ -579,7 +581,8 @@ def main():
         reader = UartReader(fd)
         reader.start()
     t0 = time.time()
-    proc = subprocess.Popen(["openocd", "-f", a.cfg, "-f", script],
+    pick = ["-c", "adapter serial " + a.serial] if a.serial else []
+    proc = subprocess.Popen(["openocd"] + pick + ["-f", a.cfg, "-f", script],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     res = {}
     log = []

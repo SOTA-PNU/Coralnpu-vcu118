@@ -15,6 +15,12 @@ CONFIG="${CONFIG:-vector_normal}"
 # use HW_SERVER=10.0.2.2:3121. OpenOCD always needs the USB-JTAG locally.
 HW_SERVER="${HW_SERVER:-localhost:3121}"
 
+# Serial of the VCU118's USB-JTAG (Digilent, J106). The lab server has a second
+# Digilent adapter (another board) with the same VID:PID, so Vivado and OpenOCD
+# must be told which one is ours. Empty = take the first adapter found; only
+# safe when a single one is plugged in (also needed for OpenOCD 0.11).
+JTAG_SERIAL="${JTAG_SERIAL-210308ABAD74}"
+
 # USB-UART device for the console (CP2105 exposes two; the FPGA one prints the
 # banner). Empty = auto-detect.
 UART_DEV="${UART_DEV:-}"
