@@ -331,6 +331,22 @@ CoralNPU (상류 `google-coral/coralnpu` @ 15573b69) 를 AMD VCU118 (xcvu9p-flga
 - 17:25 0014(PCIe) 빌드 시작 (VM, 84c6a25, 0014 적용 확인). VM 은 꺼져 있었음 → headless 시작,
   공유 폴더 `coral` 을 옮겨진 `Coralnpu-vcu118\vmshare` 로 transient 연결
 
+## [12/22] 0014(PCIe) 빌드 완료 확인, 주간 CI 재실패
+
+- 0014 `vector_highmem` 빌드는 11/30 17:25 → 22:58 (약 5시간 33분, Vivado 19904 s) 에 성공. `out/chip_vcu118_vector_highmem.bit` 62444117 바이트
+  - Vivado 판정: "All user specified timing constraints are met"
+  - WNS: clk_main 0.043 ns, pcie_aclk(250 MHz) 0.060 ns, pipe_clk 0.320 ns, GT 내부 클럭 하나 0.000 ns → 통과지만 여유가 작음
+  - LUT 47.82 % (0013 은 45.60 %), BRAM 91.5, URAM 192, DSP 395
+  - 빌드 뒤의 up · rvv · matmul · model 단계 FAIL 은 VM 에 보드가 없어서임. **0014 는 아직 보드에 올리지 않음**
+- VM 메일박스 정지: `/media/sf_coral` 이 마운트되지 않은 빈 폴더(root:root)였음. `sota` 는 이미 vboxsf 그룹이라 권한 문제는 아님
+  - `sudo mount -t vboxsf -o uid=1000,gid=999 coral /media/sf_coral` 로 복구 (VM 재부팅하면 풀림)
+  - VBox.log 에는 부팅 21 s 에 자동 마운트 성공으로 남아 있음. 이후 풀린 이유는 미확인
+- 주간 board-test: 12/07 성공, 12/14 · 12/21 은 RVV 단계에서 실패 (program 은 통과, rvv.log 0 바이트)
+  - 12/11 에 서버에 두 번째 Digilent JTAG(210308AE61FF) 이 연결됨. 우리 보드는 210308ABAD74
+  - `program.tcl` 과 OpenOCD cfg 는 시리얼을 지정하지 않음 → 다른 보드에 붙었을 가능성 의심, 미검증.
+    확인 방법: 시리얼을 고정하고 같은 시험을 돌려 통과하는지 볼 것
+  - 시리얼 고정은 보류 중. 0014 를 올리기 전에 먼저 해야 함
+
 ## [진행 예정]
 
 - (보류) 매트릭스 판: VU13P 급 보드에서. `vcu118_vme_test` 는 준비돼 있음
