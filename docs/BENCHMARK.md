@@ -1,5 +1,8 @@
 # 벤치마크 — CoralNPU on VCU118 (2026-11-05)
 
+> 이 문서의 추론 값은 **0013 판**이다. 지금 보드에 있는 0014(PCIe) 판은 DDR4 를 쓰는 모델이 8~10 % 느리다.
+> 비교표는 [LOG.md](LOG.md) 12/22, PCIe 적재 값은 [SUMMARY.md §3](SUMMARY.md).
+
 모든 수치는 **보드 실측**(vector_highmem + 0013, 50 MHz, 연구실 서버 sota-AIP).
 사이클은 모델이 DTCM에 남기는 `cyc_invoke`(32비트, 50 MHz에서 85.9 s마다 넘침)를 쓰고,
 넘칠 수 있는 yolo만 벽시계 시간을 쓴다. 프로젝트 전체 정리는 [SUMMARY.md](SUMMARY.md).
@@ -93,6 +96,7 @@ ZCU102 프로젝트(`coralnpu-zcu102/zcu102-npu/docs/42_BENCH_CORALNPU_LENET5.md
 |---|---|---|
 | JTAG → DDR (스텁 경유) | 1.29 KB/s | progbuf 없음 → 워드마다 abstract command |
 | UART → DDR (921600 8N1) | 73.5~73.9 KB/s | 이론치 90 KB/s의 82 % |
+| PCIe → DDR (0014, 12/28) | 738~1,017 MB/s | 모델 적재. AMD 시험 도구로 64 MB 는 쓰기 약 1.4 GB/s |
 | 보드 → 호스트 결과 출력 (256 B마다 ACK) | 1.94 MB / 23 s ≈ 84 KB/s | 서버 USB 직결에서 유실 0 |
 | 모델 전체 (적재 + 실행 + 출력, 서버) | lenet5 15.7~16.4 s, charrnn 34.8~35.6 s, vgg 310.5~311.2 s, yolo 918.6 s | |
 

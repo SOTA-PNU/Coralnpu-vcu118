@@ -11,6 +11,8 @@ has no such link, and the RISC-V debug module only reaches ITCM/DTCM, so:
      it over the USB-UART (~90 KB/s at 921600). Without it: for each piece,
      halt, write it into ITCM (0x1000..) with the debugger, tell the stub to
      copy it to DDR, resume, wait (~1.3 KB/s: one abstract command per word),
+     With --pcie (bitstreams from patches/0014 on): the host writes the DDR
+     segments itself through the XDMA driver (~1.4 GB/s); the core stays halted,
   3. ask the stub for a checksum of every DDR segment and compare,
   4. zero the TCM .bss, load the TCM segments with the debugger,
   5. tell the stub to jump to the ELF entry, then poll (halt, read, resume)
@@ -177,9 +179,10 @@ def print_table(syms, label, ctrl, ack_block):
 
 # --------------------------------------------------------------------------
 def build_script(elf, tmp, chunk, run_timeout, poll_s, zero_ddr_bss, uart_ctrl=None,
-                 print_ctrl=None, print_ack=0):
+                 print_ctrl=None, print_ack=0, pcie=False):
     """uart_ctrl: UART1 CTRL word to stream DDR segments over the USB-UART
     instead of JTAG; the payloads to send are returned in `uart`.
+    pcie: the host writes the DDR segments over PCIe; payloads also in `uart`.
     print_ctrl: UART1 CTRL word for tools/result_printer.S; when the crt0 tail
     is found, the board prints every result symbol on the UART at the end."""
     entry, segs, syms = read_elf(elf)
@@ -301,16 +304,29 @@ def build_script(elf, tmp, chunk, run_timeout, poll_s, zero_ddr_bss, uart_ctrl=N
         w("mww %d %d" % (MBX + MBX_UART_CTRL, uart_ctrl))
     for s in ddr:
         data = s["data"] + b"\0" * (-len(s["data"]) % 4)
-        if uart_ctrl is not None:
+        if pcie:
+            # The core is halted here. The checksum below is computed by the
+            # core, so it also proves that the SoC sees what PCIe wrote.
+            flag = os.path.join(tmp, "pcie%d.sent" % len(uart))
+            w("echo \"DDRLOAD: PCIE GO %d\"" % len(uart))
+            w("for {set i 0} {![file exists %s]} {incr i} {" % flag)
+            w("  if {$i > 6000} { error \"DDRLOAD: host never finished the PCIe write\" }")
+            w("  sleep 10")
+            w("}")
+            uart.append((data, flag, s["addr"]))
+            n += 1
+            done += len(data)
+            w("echo \"DDRLOAD: %d / %d KB\"" % (done // 1024, total // 1024))
+        elif uart_ctrl is not None:
             flag = os.path.join(tmp, "uart%d.sent" % len(uart))
             # 50 ms polls: three times the line time at 9600 baud, plus a minute.
             limit = (len(data) * 10 * 3 // 9600 + 60) * 20
             w("uart_rx %#x %#x %d %s %d" % (s["addr"], len(data), len(uart), flag, limit))
-            uart.append((data, flag))
+            uart.append((data, flag, s["addr"]))
             n += 1
             done += len(data)
             w("echo \"DDRLOAD: %d / %d KB\"" % (done // 1024, total // 1024))
-        for off in range(0, len(data) if uart_ctrl is None else 0, chunk):
+        for off in range(0, len(data) if uart_ctrl is None and not pcie else 0, chunk):
             piece = data[off:off + chunk]
             p = os.path.join(tmp, "ddr%04d.bin" % n)
             with open(p, "wb") as f:
@@ -441,6 +457,20 @@ def uart_send(fd, data):
     termios.tcdrain(fd)
 
 
+def pcie_send(dev, data, addr):
+    """Write to DDR through the XDMA driver. Card address 0 = SoC 0x8000_0000."""
+    fd = os.open(dev, os.O_WRONLY)
+    try:
+        view, off = memoryview(data), addr - DDR_BASE
+        while view:
+            k = os.pwrite(fd, view[:1 << 22], off)
+            if k <= 0:
+                raise OSError("short PCIe write at %#x" % off)
+            view, off = view[k:], off + k
+    finally:
+        os.close(fd)
+
+
 PRINT_ACK_BLOCK = 256  # board waits for one ack byte after this many bytes
 
 
@@ -546,6 +576,10 @@ def main():
     ap.add_argument("--uart", default="",
                     help="USB-UART tty: send the DDR segments over it instead of JTAG")
     ap.add_argument("--baud", type=int, default=921600)
+    ap.add_argument("--pcie", default="",
+                    help="XDMA host-to-card device (/dev/xdma0_h2c_0): send the DDR segments "
+                         "over PCIe; --uart then only carries the board's printed results")
+    ap.add_argument("--no-pcie", action="store_true", help="ignore --pcie")
     ap.add_argument("--jtag", action="store_true", help="load over JTAG even if --uart is given")
     ap.add_argument("--no-print", action="store_true",
                     help="do not patch crt0 to make the board print its results on the UART")
@@ -561,14 +595,18 @@ def main():
     if use_uart and not os.path.exists(a.uart):
         print("==> no UART at %r; loading over JTAG" % a.uart)
         use_uart = False
+    use_pcie = bool(a.pcie) and not a.no_pcie and not a.jtag
+    if use_pcie and not os.access(a.pcie, os.W_OK):
+        sys.exit("cannot write %s (driver loaded? permissions?); --no-pcie loads over the UART" % a.pcie)
     tmp = tempfile.mkdtemp(prefix="ddr_run_")
     script, entry, segs, syms, total, n, uart, printing = build_script(
         a.elf, tmp, a.chunk, a.timeout, a.poll, a.zero_ddr_bss,
-        uart_ctrl_word(a.baud) if use_uart else None,
+        uart_ctrl_word(a.baud) if use_uart and not use_pcie else None,
         None if a.no_print else uart_ctrl_word(a.baud),
-        PRINT_ACK_BLOCK if use_uart else 0)
+        PRINT_ACK_BLOCK if use_uart else 0, use_pcie)
     print("==> %s: entry %#x, %d KB to DDR in %d pieces over %s" % (
-        a.elf, entry, total // 1024, n, "%s @ %d" % (a.uart, a.baud) if use_uart else "JTAG"))
+        a.elf, entry, total // 1024, n, "PCIe " + a.pcie if use_pcie else
+        "%s @ %d" % (a.uart, a.baud) if use_uart else "JTAG"))
     for s in segs:
         print("    seg %#010x filesz %#x memsz %#x" % (s["addr"], s["filesz"], s["memsz"]))
     if a.dry_run:
@@ -596,9 +634,23 @@ def main():
             print("    %6.1fs %s" % (time.time() - t0, line.rstrip()), flush=True)
             if reader is not None and line.startswith("DDRLOAD: start"):
                 reader.acking = True
+            m = re.match(r"DDRLOAD: PCIE GO (\d+)", line)
+            if m:
+                data, flag, addr = uart[int(m.group(1))]
+                ts = time.time()
+                try:
+                    pcie_send(a.pcie, data, addr)
+                except OSError as e:
+                    proc.terminate()
+                    proc.wait()
+                    sys.exit("ERROR: PCIe write failed: %s" % e)
+                dt = time.time() - ts
+                print("    %6.1fs PCIe sent %d KB in %.4f s (%.0f MB/s)" % (
+                    time.time() - t0, len(data) // 1024, dt, len(data) / 1e6 / max(dt, 1e-6)), flush=True)
+                open(flag, "w").close()
             m = re.match(r"DDRLOAD: UART GO (\d+)", line)
             if m and fd is not None:
-                data, flag = uart[int(m.group(1))]
+                data, flag, _ = uart[int(m.group(1))]
                 ts = time.time()
                 uart_send(fd, data)
                 dt = time.time() - ts

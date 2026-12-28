@@ -48,7 +48,7 @@ rv32i2p1_m2p0_f2p2_zicsr2p0_zifencei2p0_zmmul1p0_zbb1p0_zve32f1p0_zve32x1p0_zvl1
 ## 4. 실행
 
 ```bash
-./coral model ~/models/<elf>                  # DDR 은 USB-UART 921600 으로 적재 (기본)
+./coral model ~/models/<elf>                  # DDR 은 PCIe 로, 드라이버가 없으면 USB-UART 921600 으로 적재
 ./coral model ~/models/<elf> --timeout 7200   # 실행이 15 분을 넘는 모델
 ./coral model ~/models/<elf> --jtag           # UART 없이 JTAG 로만 (약 57 배 느림)
 ```
@@ -56,6 +56,8 @@ rv32i2p1_m2p0_f2p2_zicsr2p0_zifencei2p0_zmmul1p0_zbb1p0_zve32f1p0_zve32x1p0_zvl1
 VM 메일박스로는 `vmshare/inbox/NN-name.job` 에 `model <~/models 안의 파일 이름> [--timeout N]`.
 
 ## 실측 (11/04, vector_highmem + 0013, 50 MHz)
+
+12/28 부터는 PCIe 로 적재한다 (0.001~0.016 s). 0014 판의 값은 [SUMMARY.md §3](SUMMARY.md).
 
 | 모델 | DDR 적재 | UART 적재 | JTAG 적재 | 실행 | argmax |
 |---|---|---|---|---|---|

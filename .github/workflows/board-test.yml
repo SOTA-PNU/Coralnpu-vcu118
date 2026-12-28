@@ -2,7 +2,7 @@ name: board-test
 
 # Runs the VCU118 on the lab server sota-AIP (192.168.1.150), where the board
 # hangs off USB: program the 0014 (PCIe) bitstream, RVV and matmul regressions, then
-# the IREE models with the UART loader and the board's own UART output.
+# the IREE models (loaded over PCIe if the XDMA driver is up, else the UART) and the board's own UART output.
 #
 # Self-hosted only: GitHub's cloud runners cannot reach the board (campus
 # firewall, as nestc found), and builds stay off CI (Vivado license on the
@@ -58,7 +58,17 @@ jobs:
 
       - name: program
         if: github.event_name == 'schedule' || inputs.program
-        run: ./coral program 2>&1 | tail -5
+        run: |
+          # Reprogramming takes the card off the PCIe bus. While it is there and
+          # answering, the 0014 bitstream is loaded, so the weekly run keeps it;
+          # after a power cut it is gone and the bitstream is loaded as before.
+          card="$(lspci -D -d 10ee:9038 | cut -d' ' -f1 | head -n1)"
+          if [ "${{ github.event_name }}" = schedule ] && [ -n "$card" ] \
+              && [ "$(setpci -s "$card" VENDOR_ID)" = 10ee ]; then
+            echo "PCIe card $card is up: bitstream kept"
+          else
+            set -o pipefail; ./coral program 2>&1 | tail -8
+          fi
 
       - name: RVV
         run: |
@@ -86,7 +96,7 @@ jobs:
             echo "::group::$m"
             ./coral model "$MODELS/$m" --timeout $t > "model_$m.log" 2>&1
             rc=$?
-            grep -E "UART sent|checksum ok|finished|board printed|board line sums|UART vs debugger|_ret |inference_argmax |total" "model_$m.log"
+            grep -E "UART sent|PCIe sent|checksum ok|finished|board printed|board line sums|UART vs debugger|_ret |inference_argmax |total" "model_$m.log"
             echo "::endgroup::"
             ok=1
             [ $rc -eq 0 ] || ok=0
