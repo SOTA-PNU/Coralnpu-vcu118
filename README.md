@@ -88,6 +88,15 @@ CONFIG=vector_highmem ./coral program              # 비트스트림 (전원을 
 
 ## CI
 
+![CI 구성](docs/ci-flow.svg)
+
+| 빌드 VM (연구실 PC) | GitHub | AIP 서버 (연구실) | VCU118 보드 |
+|---|---|---|---|
+| 러너 `vcu118-build-vm`, Vivado 라이선스 | `build-bitstream`: 직접 실행 | 러너 `sota-aip-vcu118` | CoralNPU 50 MHz |
+| CoralNPU 원본 + 패치, 테스트 프로그램 빌드 | `board-test`: 직접 실행, 태그, 매주 월 04:00 | 비트스트림 올리기 (Vivado Lab) | RVV·행렬 곱 검사 |
+| 비트스트림 빌드 (5.5~13시간), 타이밍 확인 | 빌드가 끝나면 board-test로 이어짐 | 모델을 PCIe로 DDR4에 전송 | 모델 추론, 결과를 UART로 출력 |
+| 비트스트림을 GitHub에 올림 | 결과, 로그 30일, 비트스트림 14일 보관 | 체크섬·기준값과 비교 | |
+
 GitHub → Actions → **board-test** → Run workflow (모델 선택, 기본 lenet5 charrnn vgg).
 매주 월 04:00 KST에 4종 전부 자동 실행. program → RVV → matmul → 모델 순서이고,
 모델마다 `_ret = 0`, 줄 체크섬, 디버거 대조, argmax(7/53/959/92)를 확인한다.

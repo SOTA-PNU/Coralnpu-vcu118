@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1258 348" width="1258" height="348" font-family="'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif" fill="#000">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
+<rect width="1258" height="348" fill="#fff"/>
+<rect x="16" y="16" width="236" height="316" fill="none" stroke="#000" stroke-width="1.3"/><path d="M16 62H252" stroke="#000" stroke-width="1.3"/>
+<text x="134.0" y="46" text-anchor="middle" font-size="17" font-weight="700">빌드 VM (연구실 PC)</text>
+<text x="134.0" y="114.0" text-anchor="middle" font-size="15">러너 vcu118-build-vm</text>
+<text x="134.0" y="134.0" text-anchor="middle" font-size="12">Vivado 라이선스</text>
+<text x="134.0" y="172.0" text-anchor="middle" font-size="15">CoralNPU 원본 + 패치 14개</text>
+<text x="134.0" y="196.0" text-anchor="middle" font-size="15">테스트 프로그램 빌드</text>
+<text x="134.0" y="234.0" text-anchor="middle" font-size="15">비트스트림 빌드</text>
+<text x="134.0" y="254.0" text-anchor="middle" font-size="12">(직접 누를 때만, 5.5~13시간)</text>
+<text x="134.0" y="292.0" text-anchor="middle" font-size="15">타이밍 확인</text>
+<rect x="346" y="16" width="236" height="316" fill="none" stroke="#000" stroke-width="1.3"/><path d="M346 62H582" stroke="#000" stroke-width="1.3"/>
+<text x="464.0" y="46" text-anchor="middle" font-size="17" font-weight="700">GitHub</text>
+<text x="464.0" y="116.0" text-anchor="middle" font-size="15">SOTA-PNU/Coralnpu-vcu118</text>
+<text x="464.0" y="154.0" text-anchor="middle" font-size="15">build-bitstream</text>
+<text x="464.0" y="174.0" text-anchor="middle" font-size="12">직접 실행</text>
+<text x="464.0" y="212.0" text-anchor="middle" font-size="15">board-test</text>
+<text x="464.0" y="232.0" text-anchor="middle" font-size="12">직접 실행 · 태그 · 매주 월 04:00</text>
+<text x="464.0" y="270.0" text-anchor="middle" font-size="15">결과 PASS / FAIL</text>
+<text x="464.0" y="290.0" text-anchor="middle" font-size="12">로그 30일, 비트스트림 14일</text>
+<rect x="676" y="16" width="236" height="316" fill="none" stroke="#000" stroke-width="1.3"/><path d="M676 62H912" stroke="#000" stroke-width="1.3"/>
+<text x="794.0" y="46" text-anchor="middle" font-size="17" font-weight="700">AIP 서버 (연구실)</text>
+<text x="794.0" y="126.0" text-anchor="middle" font-size="15">러너 sota-aip-vcu118</text>
+<text x="794.0" y="164.0" text-anchor="middle" font-size="15">비트스트림 올리기</text>
+<text x="794.0" y="184.0" text-anchor="middle" font-size="12">(Vivado Lab)</text>
+<text x="794.0" y="222.0" text-anchor="middle" font-size="15">모델을 PCIe로 전송</text>
+<text x="794.0" y="242.0" text-anchor="middle" font-size="12">lenet5 · charrnn · vgg · yolo</text>
+<text x="794.0" y="280.0" text-anchor="middle" font-size="15">체크섬 · 기준값과 비교</text>
+<rect x="1006" y="16" width="236" height="316" fill="none" stroke="#000" stroke-width="2.5"/><path d="M1006 62H1242" stroke="#000" stroke-width="1.3"/>
+<text x="1124.0" y="46" text-anchor="middle" font-size="17" font-weight="700">VCU118 보드</text>
+<text x="1124.0" y="124.0" text-anchor="middle" font-size="15">CoralNPU 50 MHz</text>
+<text x="1124.0" y="144.0" text-anchor="middle" font-size="12">(RISC-V + 벡터 연산)</text>
+<text x="1124.0" y="182.0" text-anchor="middle" font-size="15">DDR4에 모델 저장</text>
+<text x="1124.0" y="220.0" text-anchor="middle" font-size="15">RVV · 행렬 곱 검사</text>
+<text x="1124.0" y="244.0" text-anchor="middle" font-size="15">모델 추론</text>
+<text x="1124.0" y="282.0" text-anchor="middle" font-size="15">결과를 UART로 출력</text>
+<path d="M343 135H255" stroke="#000" stroke-width="1.3" marker-end="url(#a)"/><text x="299.0" y="126" text-anchor="middle" font-size="13">① 빌드 job</text>
+<path d="M255 275H343" stroke="#000" stroke-width="1.3" marker-end="url(#a)"/><text x="299.0" y="266" text-anchor="middle" font-size="13">② 비트스트림</text>
+<path d="M585 135H673" stroke="#000" stroke-width="1.3" marker-end="url(#a)"/><text x="629.0" y="126" text-anchor="middle" font-size="13">③ 시험 job</text>
+<path d="M673 275H585" stroke="#000" stroke-width="1.3" marker-end="url(#a)"/><text x="629.0" y="266" text-anchor="middle" font-size="13">⑥ 결과</text>
+<path d="M915 135H1003" stroke="#000" stroke-width="1.3" marker-end="url(#a)"/><text x="959.0" y="126" text-anchor="middle" font-size="13">④ PCIe·JTAG</text>
+<path d="M1003 275H915" stroke="#000" stroke-width="1.3" marker-end="url(#a)"/><text x="959.0" y="266" text-anchor="middle" font-size="13">⑤ UART·JTAG</text>
+</svg>
