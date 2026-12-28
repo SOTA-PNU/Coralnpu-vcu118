@@ -5,9 +5,12 @@ name: board-test
 # the IREE models (loaded over PCIe if the XDMA driver is up, else the UART) and the board's own UART output.
 #
 # Self-hosted only: GitHub's cloud runners cannot reach the board (campus
-# firewall, as nestc found), and builds stay off CI (Vivado license on the
-# build VM, 9+ hours). Only manual and scheduled triggers -- no pull_request,
-# so code from forks never runs on the lab server.
+# firewall, as nestc found). Building a bitstream is build-bitstream.yml, on the
+# licensed VM; it calls this workflow to test what it built. No pull_request
+# trigger, so code from forks never runs on the lab server.
+#
+# Start it: Run workflow in the browser, every Monday, or push a tag
+#   git tag board-test-$(date +%m%d-%H%M) && git push origin --tags
 #
 # Runner prerequisites on the server (tools/setup-board-host.sh does them):
 #   Vivado Lab 2026.1 under /tools/Xilinx, openocd, udev rule, cable drivers.
@@ -27,13 +30,29 @@ on:
         description: "load the bitstream first (40 s; turn off to test the board as it is)"
         type: boolean
         default: true
+  push:
+    tags: ["board-test-*"]   # defaults: program, lenet5 charrnn vgg
   schedule:
     - cron: "0 19 * * 0"   # Mondays 04:00 KST, all four models
+  workflow_call:             # from build-bitstream.yml: test a new bitstream
+    inputs:
+      models:
+        type: string
+        default: "lenet5 charrnn vgg"
+      program:
+        type: boolean
+        default: true
+      artifact:
+        description: "artifact of this run with the .bit, ELFs, cfg and SHA256SUMS"
+        type: string
+        default: ""
+      install:
+        description: "if everything passes, make it the server's default bitstream"
+        type: boolean
+        default: false
 
-# One board: never two runs on it at once, and never cancel a run mid-load.
-concurrency:
-  group: vcu118-board
-  cancel-in-progress: false
+permissions:
+  contents: read
 
 env:
   CONFIG: vector_highmem
@@ -43,21 +62,36 @@ env:
 jobs:
   vcu118:
     runs-on: [self-hosted, linux, vcu118]
+    # One board: never two runs on it at once, and never cancel a run mid-load.
+    concurrency:
+      group: vcu118-board
+      cancel-in-progress: false
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
+      - name: new bitstream
+        if: inputs.artifact != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: new-bitstream
+
       - name: board files
+        env:
+          ARTIFACT: ${{ inputs.artifact }}
         run: |
           set -eu
-          rm -rf out && ln -s "$BOARD_OUT" out
+          # out is the server's folder, or the files just built
+          rm -rf out
+          if [ -n "$ARTIFACT" ]; then mv new-bitstream out; else ln -s "$BOARD_OUT" out; fi
           ls -l out/chip_vcu118_${CONFIG}.bit out/openocd_vcu118.cfg
           (cd out && sha256sum -c SHA256SUMS --ignore-missing)
           (cd "$MODELS" && sha256sum -c SHA256SUMS)
           lsusb | grep -E "0403:6014|10c4:ea70"
 
       - name: program
-        if: github.event_name == 'schedule' || inputs.program
+        if: github.event_name == 'schedule' || github.event_name == 'push' || inputs.program || inputs.artifact != ''
         run: |
           # coral program detaches the PCIe card first and rescans afterwards.
           set -o pipefail
@@ -78,13 +112,13 @@ jobs:
       # keep the argmax measured on 11/04 (a regression check, not a proof
       # the answer is right: there is no reference output yet).
       - name: models
+        env:
+          LIST: ${{ github.event_name == 'schedule' && 'lenet5 charrnn vgg yolo' || inputs.models || 'lenet5 charrnn vgg' }}
         run: |
           set -u
           declare -A want=([lenet5]=00000007 [charrnn]=00000035 [yolo]=000003bf [vgg]=0000005c)
-          list="${{ inputs.models }}"
-          [ "${{ github.event_name }}" = schedule ] && list="lenet5 charrnn vgg yolo"
           fail=0
-          for m in $list; do
+          for m in $LIST; do
             t=900; [ "$m" = yolo ] && t=2400; [ "$m" = vgg ] && t=1800
             echo "::group::$m"
             ./coral model "$MODELS/$m" --timeout $t > "model_$m.log" 2>&1
@@ -115,3 +149,25 @@ jobs:
           name: vcu118-board-test
           path: ci-logs/
           retention-days: 30
+
+      # The old default is kept next to it, so going back is one cp.
+      - name: install as default
+        if: success() && inputs.artifact != '' && inputs.install
+        run: |
+          set -eu
+          keep="$BOARD_OUT/prev-$(date +%Y%m%d-%H%M)"
+          mkdir "$keep"
+          for f in $(awk '{print $2}' out/SHA256SUMS) SHA256SUMS; do
+            [ ! -e "$BOARD_OUT/$f" ] || cp -p "$BOARD_OUT/$f" "$keep/"
+          done
+          for f in $(awk '{print $2}' out/SHA256SUMS) SHA256SUMS; do cp -f "out/$f" "$BOARD_OUT/$f"; done
+          (cd "$BOARD_OUT" && sha256sum -c SHA256SUMS)
+          echo "installed; previous default in $keep"
+
+      # Not installed, or it failed: leave the board as it was found.
+      - name: put the default bitstream back
+        if: always() && inputs.artifact != '' && !(success() && inputs.install)
+        run: |
+          set -o pipefail
+          rm -rf out && ln -s "$BOARD_OUT" out
+          ./coral program 2>&1 | tail -8
