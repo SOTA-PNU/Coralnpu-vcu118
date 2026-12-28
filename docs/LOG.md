@@ -393,7 +393,7 @@ CoralNPU (상류 `google-coral/coralnpu` @ 15573b69) 를 AMD VCU118 (xcvu9p-flga
   - 시험(12:31, 서버 켠 채 0014 재적재 2회): 두 번 모두 리부트 없이 Gen3 x8 로 다시 잡히고 드라이버도 자동으로 붙음
   - 매번 DMA 64 MB 쓰고 읽어 일치, DDR4 보정 0.2 s, lenet5 605.1 ms · charrnn 3483.1 ms, argmax 7 · 53, 17/17. PCIe 오류 로그 없음
   - 시험 전에 넣었던 "주간 CI 는 재적재를 건너뜀" 은 되돌림 → 매주 program 단계까지 시험
-- CI 확장: `board-test-*` 태그로도 실행. `build-bitstream` 추가(빌드 VM 러너 `vcu118-build` → 새 판으로 board-test). VM 러너 등록 전이라 빌드 쪽은 아직 실행해 보지 않음
+- CI 확장: `board-test-*` 태그로도 실행. `build-bitstream` 추가(빌드 VM 러너 `vcu118-build` → 새 판으로 board-test). 태그로 돌린 board-test 는 성공(lenet5 605.0 ms, charrnn 3483.9 ms, vgg 108.3 s, PCIe 적재). VM 러너 `vcu118-build-vm` 등록 후 `check` 도 성공(4분 18초). 합성부터 보드 시험까지 이어지는 `bitstream` 은 아직 돌리지 않음
   - VM 은 저장 상태에서 켜면 시계가 저장 시점에 멈춰 있음(이번 6일). GitHub 인증서 확인이 실패하므로 `setup-build-runner.sh` 가 시계부터 맞춤
 
 
