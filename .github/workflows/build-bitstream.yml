@@ -1,0 +1,148 @@
+name: build-bitstream
+
+# Builds the VCU118 bitstream on the licensed VM (runner label vcu118-build,
+# tools/setup-build-runner.sh) and tests it on the board through board-test.
+#
+#   check      patches apply, ELFs build, Bazel accepts the bitstream target,
+#              license file and disk are there. Minutes, no Vivado run.
+#   bitstream  synthesis + P&R (5.5 to 13 hours measured), then board-test.
+#
+# A bitstream is only ever built by hand (Run workflow); a build-check-* tag
+# runs the check. No pull_request trigger: forks must not reach the VM.
+# The VM must stay on for the whole build: saving its state loses the job.
+
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "check = minutes, bitstream = 6 to 13 hours"
+        type: choice
+        options: [check, bitstream]
+        default: check
+      models:
+        description: "models to run on the new bitstream"
+        type: string
+        default: "lenet5 charrnn vgg"
+      install:
+        description: "if every test passes, make it the server's default bitstream"
+        type: boolean
+        default: false
+  push:
+    tags: ["build-check-*"]
+
+permissions:
+  contents: read
+
+env:
+  CONFIG: vector_highmem
+
+jobs:
+  build:
+    runs-on: [self-hosted, linux, vcu118-build]
+    timeout-minutes: 1200
+    concurrency:
+      group: vcu118-build
+      cancel-in-progress: false
+    steps:
+      # Cleans work/ and out/ too: every build starts from the pinned upstream
+      # plus exactly the patches of this commit. Bazel's cache is outside.
+      - uses: actions/checkout@v4
+
+      - name: VM ready
+        run: |
+          set -eu
+          if pgrep -u "$(id -u)" -f "tools/overnight.sh|coral (build|resume)" >/dev/null; then
+            echo "::error::a build started outside CI is running on the VM"; exit 1
+          fi
+          settings=/tools/Xilinx/2026.1/Vivado/settings64.sh
+          [ -f "$settings" ] || { echo "::error::no $settings"; exit 1; }
+          [ -s "$HOME/.Xilinx/Xilinx.lic" ] || { echo "::error::no Vivado license file on the VM"; exit 1; }
+          free -g; df -h "$HOME" | tail -1
+          mem=$(awk '/^(MemTotal|SwapTotal):/ {s+=$2} END {print int(s/1048576)}' /proc/meminfo)
+          [ "$mem" -ge 40 ] || { echo "::error::RAM+swap is $mem GB, synthesis needs 40"; exit 1; }
+          disk=$(df --output=avail -BG "$HOME" | tail -1 | tr -dc 0-9)
+          [ "$disk" -ge 30 ] || { echo "::error::only $disk GB free on the VM disk"; exit 1; }
+
+      - name: patches
+        run: ./coral setup
+
+      - name: ELFs and OpenOCD config
+        run: |
+          set -o pipefail
+          source /tools/Xilinx/2026.1/Vivado/settings64.sh
+          ./coral sw 2>&1 | tail -30
+
+      - name: bitstream target
+        run: |
+          set -o pipefail
+          source /tools/Xilinx/2026.1/Vivado/settings64.sh
+          bz="$(command -v bazelisk || command -v bazel || echo "$PWD/.tools/bazelisk")"
+          cd work/coralnpu
+          "$bz" build --nobuild "//fpga:build_chip_vcu118_bitstream_${CONFIG}" 2>&1 | tail -5
+
+      # The full log stays on the VM (~/ci-builds): this repository is public
+      # and Vivado's license messages name the host.
+      - name: bitstream
+        if: inputs.what == 'bitstream'
+        run: |
+          source /tools/Xilinx/2026.1/Vivado/settings64.sh
+          mkdir -p "$HOME/ci-builds"
+          log="$HOME/ci-builds/$GITHUB_RUN_ID.log"
+          ./coral build > "$log" 2>&1 &
+          pid=$!
+          n=0
+          while kill -0 "$pid" 2>/dev/null; do
+            sleep 30; n=$((n + 1))
+            [ $((n % 20)) = 0 ] || continue
+            run="$(ls -t "$HOME"/.cache/bazel/_bazel_*/*/sandbox/*/*/execroot/_main/bazel-out/*/bin/fpga/build.*/*/synth-vivado/*.runs/*/runme.log \
+                        "$HOME"/.cache/bazel/_bazel_*/sandbox/*/*/execroot/_main/bazel-out/*/bin/fpga/build.*/*/synth-vivado/*.runs/*/runme.log 2>/dev/null | head -n1)"
+            echo "$(date '+%H:%M') $([ -z "$run" ] || grep -aE '^Phase|^Finished' "$run" | tail -n1 | cut -c1-100)"
+          done
+          rc=0; wait "$pid" || rc=$?
+          if [ "$rc" != 0 ]; then
+            tail -60 "$log" | grep -viE 'licen|hostid|flexnet|\.lic' || true
+            echo "::error::build failed (rc $rc), full log on the VM: ~/ci-builds/$GITHUB_RUN_ID.log"
+            exit "$rc"
+          fi
+
+      - name: timing and size
+        if: inputs.what == 'bitstream'
+        run: |
+          set -eu
+          r="out/reports_${CONFIG}"
+          t="$(ls "$r"/*timing_summary_postroute_physopted.rpt "$r"/*timing_summary_routed.rpt 2>/dev/null | head -n1 || true)"
+          [ -n "$t" ] || { echo "::error::no timing report"; exit 1; }
+          {
+            echo "## Bitstream ${CONFIG}"
+            grep -h -m1 "timing constraints are" "$t" || true
+            echo '```'
+            awk '/Intra Clock Table/,/Inter Clock Table/' "$t" | grep -E '^ *(clk_main_unbuf|pcie_aclk|pipe_clk) ' | awk '{print $1, "WNS", $2}'
+            grep -h -E '^\| (CLB LUTs|Block RAM Tile|URAM|DSPs) ' "$r"/*utilization_placed.rpt | sort -u
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -q "All user specified timing constraints are met" "$t" || { echo "::error::timing not met"; exit 1; }
+
+      - name: pack
+        if: inputs.what == 'bitstream'
+        run: |
+          set -eu
+          mkdir -p out/pack && cd out
+          cp chip_vcu118_${CONFIG}.bit openocd_vcu118.cfg vcu118_*_highmem.elf pack/
+          (cd pack && sha256sum -- * > /tmp/sums.$$ && mv /tmp/sums.$$ SHA256SUMS && cat SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.what == 'bitstream'
+        with:
+          name: bitstream-${{ github.run_id }}
+          path: out/pack/
+          if-no-files-found: error
+          retention-days: 14
+
+  board:
+    needs: build
+    if: inputs.what == 'bitstream'
+    uses: ./.github/workflows/board-test.yml
+    with:
+      artifact: bitstream-${{ github.run_id }}
+      models: ${{ inputs.models }}
+      install: ${{ inputs.install }}

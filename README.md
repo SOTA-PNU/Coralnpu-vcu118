@@ -38,7 +38,7 @@ tools/          모델 로더(ddr_run.py), 보드 도우미(ddr_stub.S, result_p
                 서버·PCIe 드라이버·VM 설치 스크립트, 야간 빌드, VM 메일박스 에이전트
 vivado/         비트스트림 다운로드, DDR4 IP 생성·검사 Tcl
 udev/           보드 USB 권한 규칙
-.github/        보드 CI (board-test)
+.github/        보드 CI (board-test), 빌드 CI (build-bitstream)
 work/ out/ .tools/  (git 제외) 상류 체크아웃 / 산출물 / 내려받은 도구
 ```
 
@@ -96,6 +96,14 @@ GitHub → Actions → **board-test** → Run workflow (모델 선택, 기본 le
 실행 로그에 입력 그림과 top-5·검출 결과가 색으로 나오고, 실행 요약(Summary)에 표가,
 아티팩트에 UART 결과와 박스 그림(PNG)이 남는다.
 PR로는 실행되지 않는다 (포크 코드가 연구실 서버에서 돌지 않게).
+`board-test-*` 태그를 push해도 기본값으로 실행된다.
+
+**build-bitstream**은 라이선스 VM(러너 라벨 `vcu118-build`)에서 비트스트림을 빌드하고 그 판으로 board-test까지 이어 돌린다.
+- `check` (기본, 태그 `build-check-*`): 패치 적용, ELF 빌드, Bazel 분석, 라이선스 파일·메모리·디스크 확인. Vivado 합성은 안 한다.
+- `bitstream`: 합성·배치배선 후 타이밍 확인 → 보드에 올려 시험. `install`을 켜면 통과했을 때 서버 기본 비트스트림이 되고
+  이전 판은 `out/prev-<시각>/`에 남는다. 안 켰거나 실패하면 기본 판을 다시 올린다.
+- 빌드 내내 VM이 켜져 있어야 한다. 러너 설치는 VM에서 한 번 `./tools/setup-build-runner.sh`.
+- 저장소가 공개라 비트스트림 아티팩트(14일)도 GitHub 로그인한 누구나 받을 수 있다.
 
 ## 처음 한 번
 
@@ -191,5 +199,5 @@ LED: `0` 클럭 lock · `1` 하트비트 · `2` halted · `3` fault · `5` DDR4 
 - IREE 모델은 하드웨어 여력(1.57 MAC/cycle)의 5 % 이하만 쓴다 — 병목은 IREE 코드 생성·런타임 ([BENCHMARK.md](docs/BENCHMARK.md)).
 - `cyc_*` 카운터는 32비트라 86초가 넘는 실행은 넘친다.
 - 압축 명령어(C)·double(D) 없음. 모델 ELF는 ITCM 세그먼트가 없어야 한다 ([MODEL_ELF.md](docs/MODEL_ELF.md)).
-- 빌드는 라이선스 VM에서만, 9~13시간. CI에는 빌드가 없다.
+- 빌드는 라이선스 VM에서만, 5.5~13시간. CI(build-bitstream)도 그 VM에서 돈다.
 - 전체 목록은 [SUMMARY.md §5](docs/SUMMARY.md).

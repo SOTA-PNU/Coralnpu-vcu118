@@ -161,8 +161,8 @@ CoralNPU SoC ──────────────────────�
 ### 운영
 - **보드는 호스트가 있어야 돈다.** VCU118의 CoralNPU는 네트워크 스택이 없는 베어메탈이라,
   USB(JTAG, UART)와 PCIe가 꽂힌 서버가 적재·실행·결과 수집을 다 한다. 전원이 꺼지면 비트스트림을 다시 올린다.
-- **빌드는 라이선스 VM에서만.** Vivado 라이선스가 VM의 MAC에 묶여 있고, 한 판에 9~13시간.
-  CI에는 빌드를 넣지 않았다.
+- **빌드는 라이선스 VM에서만.** Vivado 라이선스가 VM의 MAC에 묶여 있고, 한 판에 5.5~13시간.
+  CI의 `build-bitstream`도 이 VM을 러너로 쓴다.
 - **비트스트림을 다시 올리면 PCIe 링크가 끊긴다.** `coral program`이 카드를 먼저 떼고 끝난 뒤 다시 찾는다.
   12/28 에 두 번 시험해 두 번 모두 리부트 없이 Gen3 x8 로 다시 잡혔다. 안 잡히면 서버 웜 리부트가 필요하다
   (그동안 적재는 UART로 됨). `coral` 을 거치지 않고 Vivado 로 직접 올리면 카드를 떼지 않으니 피한다.
@@ -207,6 +207,7 @@ CONFIG=vector_highmem ./coral program              # 비트스트림 (전원을 
   (모델 선택 가능, 기본 lenet5 charrnn vgg). 매주 월 04:00 KST에 4종 전부 자동 실행.
 - 통과 조건: `_ret = 0`, 보드 출력 줄 체크섬 전부 일치, 디버거 대조 일치, argmax가 7/53/959/92.
 - 로그는 실행 페이지의 artifact `vcu118-board-test` (30일).
+- **build-bitstream**: VM에서 빌드(`check`는 합성 없이 준비만 확인) → 새 판으로 board-test. 자세한 것은 README의 CI 절.
 - PR로는 실행되지 않는다 (포크 코드가 연구실 서버에서 돌지 않게).
 
 ## 7. GitHub에 올리는 법
@@ -243,7 +244,7 @@ git format-patch -1 -o ../../patches --start-number 15   # 다음 번호 (현재
 cd ../..
 git add patches/0015-*.patch && git commit -m "patches/0015: 설명" && git push origin main
 ```
-그 다음 빌드 VM에서 `./coral build` (9~13시간) → 비트스트림을 서버 `out/`으로 복사하고
+그 다음 Actions의 build-bitstream(`bitstream`)을 돌리거나, 손으로 하려면 빌드 VM에서 `./coral build` (9~13시간) → 비트스트림을 서버 `out/`으로 복사하고
 `SHA256SUMS`를 갱신 → `./coral program` → CI 실행.
 
 ### 서버와 VM에 반영
@@ -264,7 +265,9 @@ git add patches/0015-*.patch && git commit -m "patches/0015: 설명" && git push
 | `tools/setup-board-host.sh` | 보드 서버 준비 (Vivado Lab, 드라이버, udev, 로캘) |
 | `tools/setup-xdma.sh` | 서버에 AMD XDMA(PCIe) 드라이버 설치·제거 |
 | `tools/vm-agent.sh`, `tools/overnight.sh` | 빌드 VM 메일박스 에이전트, 야간 빌드·회귀 |
+| `tools/setup-build-runner.sh` | 빌드 VM을 GitHub Actions 러너로 등록 |
 | `.github/workflows/board-test.yml` | 보드 CI |
+| `.github/workflows/build-bitstream.yml` | 비트스트림 빌드 CI (VM) → board-test |
 | `docs/LOG.md` | 날짜별 진행 기록과 측정값 |
 | `docs/MODEL_ELF.md` | 모델 ELF 실행 조건 |
 
