@@ -22,7 +22,7 @@ GitHub Actions `board-test`가 매주 검증한다.
 | 클럭 / 리소스 | 50 MHz, WNS +0.043 ns, LUT 47.8 % (0014 판) |
 | 행렬 곱 | int8 128³ **1.57 MAC/cycle**, 스칼라 대비 17.45× · f32 64³ 1.04 MAC/cycle, 17.93× |
 | 모델 추론 (0014) | lenet5 605 ms · charrnn 3.48 s · vgg 88.4 s · yolo 약 794 s (0013 보다 8~10 % 느림) |
-| 모델 적재 | **PCIe 0.7~1.0 GB/s** (vgg 15.5 MB 를 0.016 s). 드라이버가 없으면 USB-UART 73.8 KB/s |
+| 모델 적재 | **PCIe 0.7~1.1 GB/s** (vgg 15.5 MB 를 0.016 s). 드라이버가 없으면 USB-UART 73.8 KB/s |
 | 검증 | DDR 체크섬, 보드 UART 출력 줄 체크섬, 디버거 대조, argmax 회귀 |
 
 ## 저장소 구조

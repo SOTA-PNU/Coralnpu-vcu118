@@ -96,7 +96,7 @@ ZCU102 프로젝트(`coralnpu-zcu102/zcu102-npu/docs/42_BENCH_CORALNPU_LENET5.md
 |---|---|---|
 | JTAG → DDR (스텁 경유) | 1.29 KB/s | progbuf 없음 → 워드마다 abstract command |
 | UART → DDR (921600 8N1) | 73.5~73.9 KB/s | 이론치 90 KB/s의 82 % |
-| PCIe → DDR (0014, 12/28) | 738~1,017 MB/s | 모델 적재. AMD 시험 도구로 64 MB 는 쓰기 약 1.4 GB/s |
+| PCIe → DDR (0014, 12/28) | 738~1,072 MB/s | 모델 적재. AMD 시험 도구로 64 MB 는 쓰기 약 1.4 GB/s |
 | 보드 → 호스트 결과 출력 (256 B마다 ACK) | 1.94 MB / 23 s ≈ 84 KB/s | 서버 USB 직결에서 유실 0 |
 | 모델 전체 (적재 + 실행 + 출력, 서버) | lenet5 15.7~16.4 s, charrnn 34.8~35.6 s, vgg 310.5~311.2 s, yolo 918.6 s | |
 
