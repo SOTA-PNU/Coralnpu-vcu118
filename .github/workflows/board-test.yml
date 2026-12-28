@@ -59,16 +59,9 @@ jobs:
       - name: program
         if: github.event_name == 'schedule' || inputs.program
         run: |
-          # Reprogramming takes the card off the PCIe bus. While it is there and
-          # answering, the 0014 bitstream is loaded, so the weekly run keeps it;
-          # after a power cut it is gone and the bitstream is loaded as before.
-          card="$(lspci -D -d 10ee:9038 | cut -d' ' -f1 | head -n1)"
-          if [ "${{ github.event_name }}" = schedule ] && [ -n "$card" ] \
-              && [ "$(setpci -s "$card" VENDOR_ID)" = 10ee ]; then
-            echo "PCIe card $card is up: bitstream kept"
-          else
-            set -o pipefail; ./coral program 2>&1 | tail -8
-          fi
+          # coral program detaches the PCIe card first and rescans afterwards.
+          set -o pipefail
+          ./coral program 2>&1 | tail -8
 
       - name: RVV
         run: |
