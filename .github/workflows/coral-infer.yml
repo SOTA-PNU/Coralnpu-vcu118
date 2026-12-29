@@ -8,7 +8,8 @@ name: coral-infer
 #   Log       : "<model> result" step, input image in colour
 #   Artifacts : board UART output (.uart.txt) and the input image with boxes (.png)
 #
-# Self-hosted and manual only (no pull_request), like board-test.
+# Self-hosted; started by hand or by a coral-infer-* tag (all four models), no
+# pull_request, like board-test.
 
 on:
   workflow_dispatch:
@@ -21,6 +22,11 @@ on:
         description: "load the bitstream first (only needed after a power cycle)"
         type: boolean
         default: false
+  push:
+    tags: ["coral-infer-*"]
+
+permissions:
+  contents: read
 
 concurrency:
   group: vcu118-board
@@ -51,12 +57,14 @@ jobs:
         run: ./coral program 2>&1 | tail -5
 
       - name: inference
+        env:
+          LIST: ${{ inputs.models || 'lenet5 charrnn vgg yolo' }}
         run: |
           set -u
           echo "## VCU118 CoralNPU 추론 결과" >> "$GITHUB_STEP_SUMMARY"
           echo "보드 UART가 보낸 출력(줄마다 체크섬 확인)과 모델 ELF의 입력으로 그렸다." >> "$GITHUB_STEP_SUMMARY"
           fail=0
-          for m in ${{ inputs.models }}; do
+          for m in $LIST; do
             t=900; [ "$m" = yolo ] && t=2400; [ "$m" = vgg ] && t=1800
             echo "::group::$m 실행 로그 (적재, 체크섬, 디버거 대조)"
             ./coral model "$MODELS/$m" --timeout $t > "model_$m.log" 2>&1

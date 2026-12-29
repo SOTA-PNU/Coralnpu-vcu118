@@ -105,7 +105,7 @@ GitHub → Actions → **board-test** → Run workflow (모델 선택, 기본 le
 실행 로그에 입력 그림과 top-5·검출 결과가 색으로 나오고, 실행 요약(Summary)에 표가,
 아티팩트에 UART 결과와 박스 그림(PNG)이 남는다.
 PR로는 실행되지 않는다 (포크 코드가 연구실 서버에서 돌지 않게).
-`board-test-*` 태그를 push해도 기본값으로 실행된다.
+`board-test-*` 태그를 push해도 기본값으로 실행된다. 결과 그림을 보는 **coral-infer**도 `coral-infer-*` 태그로 실행된다(4종 전부).
 
 **build-bitstream**은 라이선스 VM(러너 라벨 `vcu118-build`)에서 비트스트림을 빌드하고 그 판으로 board-test까지 이어 돌린다.
 - `check` (기본, 태그 `build-check-*`): 패치 적용, ELF 빌드, Bazel 분석, 라이선스 파일·메모리·디스크 확인. Vivado 합성은 안 한다.
