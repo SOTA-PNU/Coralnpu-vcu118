@@ -413,6 +413,7 @@ CoralNPU (상류 `google-coral/coralnpu` @ 15573b69) 를 AMD VCU118 (xcvu9p-flga
   - 확인: UART 적재 lenet5 회귀 통과, 모델 이미지 821 KB 를 보드가 1 s 안에 합산해 기대값과 일치
   - **미확인:** PCIe 로 실제로 읽는 부분 (링크가 끊겨 시험 못 함)
 - CI: `coral-infer-*` 태그 실행 추가, 손으로 쓰는 중이면 최대 30분 대기 (첫 실행이 손으로 돌리던 yolo 와 겹쳐 실패)
+  - 12:01~12:23 성공, PCIe 가 끊긴 채 UART 적재(75.1 KB/s). 전체 lenet5 17.0 s, charrnn 37.9 s, vgg 319.8 s, yolo 987.4 s. 결과와 추론 시간은 PCIe 때와 같음
 
 ## [진행 예정]
 
