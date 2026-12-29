@@ -90,6 +90,18 @@ jobs:
           (cd "$MODELS" && sha256sum -c SHA256SUMS)
           lsusb | grep -E "0403:6014|10c4:ea70"
 
+      # Someone may be running a model by hand on the server; the workflow's
+      # concurrency group does not know about that (seen 12/29).
+      - name: wait for the board
+        run: |
+          for i in $(seq 90); do
+            busy="$(pgrep -a -x openocd | grep 210308ABAD74 || true)"
+            [ -n "$busy" ] || exit 0
+            [ $((i % 6)) != 1 ] || echo "$(date +%H:%M) board in use: $(echo "$busy" | cut -c1-60)"
+            sleep 20
+          done
+          echo "::error::board still in use after 30 minutes"; exit 1
+
       - name: program
         if: github.event_name == 'schedule' || github.event_name == 'push' || inputs.program || inputs.artifact != ''
         run: |
