@@ -403,6 +403,7 @@ CoralNPU (상류 `google-coral/coralnpu` @ 15573b69) 를 AMD VCU118 (xcvu9p-flga
 - 복구: `coral program` → RVV, matmul, lenet5(UART 75.1 KB/s, 605.1 ms) 통과 → 웜 리부트(10:42) → PCIe Gen3 x8 인식
 - **드라이버 부팅 자동 적재 확인** (`vcu118-xdma`, 손대지 않고 `/dev/xdma0_h2c_0` 생김)
 - 리부트 뒤 PCIe 적재: lenet5 605.1 ms, charrnn 3483.1 ms, argmax 7 · 53, 17/17
+- 이어서 vgg(추론 88.4 s, 전체 108.2 s, 92 tulip, 17/17), yolo(추론 약 794 s, 전체 823.5 s, 959, person 4 · bus 1, 16/16)도 통과 → 4종 모두 12/28 과 같음
 
 ## [진행 예정]
 
