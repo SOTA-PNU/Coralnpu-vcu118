@@ -396,6 +396,13 @@ CoralNPU (상류 `google-coral/coralnpu` @ 15573b69) 를 AMD VCU118 (xcvu9p-flga
 - CI 확장: `board-test-*` 태그로도 실행. `build-bitstream` 추가(빌드 VM 러너 `vcu118-build` → 새 판으로 board-test). 태그로 돌린 board-test 는 성공(lenet5 605.0 ms, charrnn 3483.9 ms, vgg 108.3 s, PCIe 적재). VM 러너 `vcu118-build-vm` 등록 후 `check` 도 성공(4분 18초). 합성부터 보드 시험까지 이어지는 `bitstream` 은 아직 돌리지 않음
   - VM 은 저장 상태에서 켜면 시계가 저장 시점에 멈춰 있음(이번 6일). GitHub 인증서 확인이 실패하므로 `setup-build-runner.sh` 가 시계부터 맞춤
 
+## [12/29] 서버 전원 끊김 뒤 복구
+
+- 증상(10:32): PCIe 에 카드 없음, JTAG 은 FPGA 를 보지만 `dtmcontrol is 0` → CoralNPU 응답 없음
+- 서버 로그가 12/28 17:55 에서 끊기고 종료 기록 없이 20:16 에 부팅 → 전원이 끊긴 것으로 보임(원인 미상). 보드 회로도 지워짐
+- 복구: `coral program` → RVV, matmul, lenet5(UART 75.1 KB/s, 605.1 ms) 통과 → 웜 리부트(10:42) → PCIe Gen3 x8 인식
+- **드라이버 부팅 자동 적재 확인** (`vcu118-xdma`, 손대지 않고 `/dev/xdma0_h2c_0` 생김)
+- 리부트 뒤 PCIe 적재: lenet5 605.1 ms, charrnn 3483.1 ms, argmax 7 · 53, 17/17
 
 ## [진행 예정]
 
