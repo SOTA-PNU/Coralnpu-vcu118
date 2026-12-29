@@ -57,17 +57,19 @@ STUB_WORDS = [
 # tools/result_printer.S assembled at PRINTER (rvasm.pl --check covers it too).
 PRINTER = 0x400
 PRINTER_WORDS = [
-    0x400103b7, 0x000004b7, 0x56c48493, 0x00001437, 0x80040413,
+    0x400103b7, 0x000004b7, 0x59448493, 0x00001437, 0x80040413,
     0x00042e03, 0x000e0463, 0x01c3a823, 0x00842a83, 0x00000913,
-    0x00c40413, 0x00042683, 0x0a068263, 0x00442703, 0x00842783,
-    0x00c40413, 0x0006c503, 0x00050863, 0x0e0000ef, 0x00168693,
-    0xff1ff06f, 0x0407c463, 0x00000993, 0x02078263, 0x02000513,
-    0x0c4000ef, 0x00072803, 0x010989b3, 0x09400a6f, 0x00470713,
-    0xfff78793, 0xfe1ff06f, 0x02000513, 0x0a4000ef, 0x03d00513,
-    0x09c000ef, 0x00098833, 0x07000a6f, 0x0300006f, 0x00179793,
+    0x00c40413, 0x00042683, 0x0c068663, 0x00442703, 0x00842783,
+    0x00c40413, 0x0006c503, 0x00050863, 0x108000ef, 0x00168693,
+    0xff1ff06f, 0x0607c863, 0x00000993, 0x00179813, 0x04084263,
+    0x02078263, 0x02000513, 0x0e4000ef, 0x00072803, 0x010989b3,
+    0x0b400a6f, 0x00470713, 0xfff78793, 0xfe1ff06f, 0x02000513,
+    0x0c4000ef, 0x03d00513, 0x0bc000ef, 0x00098833, 0x09000a6f,
+    0x0500006f, 0x00279793, 0x0027d793, 0xfc078ee3, 0x00072803,
+    0x010989b3, 0x00470713, 0xfff78793, 0xfedff06f, 0x00179793,
     0x0017d793, 0x02000513, 0x080000ef, 0x00078e63, 0x00074503,
     0x00050a63, 0x070000ef, 0x00170713, 0xfff78793, 0xfe9ff06f,
-    0x00a00513, 0x05c000ef, 0xf5dff06f, 0x0143af03, 0x008f7f13,
+    0x00a00513, 0x05c000ef, 0xf35ff06f, 0x0143af03, 0x008f7f13,
     0xfe0f0ce3, 0x00001eb7, 0x800e8e93, 0x004eae83, 0x0d0e1e37,
     0xd0ee0e13, 0x01cea023, 0x0ff0000f, 0x08000073, 0x0000006f,
     0x00800893, 0x01c85513, 0x00950533, 0x00054503, 0x014000ef,
@@ -80,6 +82,8 @@ PRINTER_WORDS = [
 ]
 PRINT_TABLE = 0x800    # host-built table the printer walks (see result_printer.S)
 PRINT_DONE = 0x0D0E0D0E
+PRINT_SUM_ONLY = 1 << 30    # table flag: the board prints only the sum of the words
+PCIE_READ_MIN = 4096        # outputs in DDR from this size on are read over PCIe
 # crt0 tail of the IREE model ELFs, from the beqz after "sw a0, _ret":
 #   beqz a0 ; ebreak ; j +16 ; csrr a0, minstret ; csrr a1, minstreth ; mpause
 CRT0_TAIL = struct.pack("<6I", 0x00050663, 0x00100073, 0x0100006f,
@@ -150,14 +154,21 @@ def wsum(b):
     return sum(struct.unpack("<%dI" % (len(b) // 4), b)) & 0xFFFFFFFF
 
 
-def print_table(syms, label, ctrl, ack_block):
+def pcie_outputs(syms):
+    """Result arrays worth reading over PCIe: large, and in DDR (PCIe cannot
+    see DTCM). The board prints just their sum; yolo's 862 KB took 23 s as text."""
+    return [name for name in ARRAY_SYMS if name in syms
+            and syms[name][0] >= DDR_BASE and syms[name][1] >= PCIE_READ_MIN]
+
+
+def print_table(syms, label, ctrl, ack_block, sum_only=()):
     """ITCM image for PRINT_TABLE: header, {name, addr, n} entries, labels.
     Returns (bytes, characters the board will print)."""
     ents = [("@@BEGIN " + label, 0, 0)]
     for name in RESULT_SYMS + ARRAY_SYMS:
         if name in syms:
             addr, size = syms[name]
-            ents.append((name, addr, max(1, size // 4)))
+            ents.append((name, addr, max(1, size // 4) | (PRINT_SUM_ONLY if name in sum_only else 0)))
     for name in TEXT_SYMS:
         if name in syms:
             addr, size = syms[name]
@@ -170,7 +181,13 @@ def print_table(syms, label, ctrl, ack_block):
     for name, addr, n in ents:
         rows += struct.pack("<III", PRINT_TABLE + head + len(names), addr, n)
         names += name.encode() + b"\0"
-        chars += len(name) + 1 + (n & 0x7FFFFFFF if n >> 31 else 9 * n + 10) + 1
+        if n >> 31:
+            k = n & 0x7FFFFFFF
+        elif n & PRINT_SUM_ONLY:    # ~100 cycles per word, as time at 921600 baud
+            k = 10 + (n & ~PRINT_SUM_ONLY) // 5
+        else:
+            k = 9 * n + 10
+        chars += len(name) + 1 + k + 1
     blob = struct.pack("<III", ctrl, MBX + MBX_PRINT_DONE, ack_block) + rows + b"\0" * 4 + names
     if PRINT_TABLE + len(blob) > BUF:
         sys.exit("result table does not fit below the staging buffer")
@@ -179,7 +196,7 @@ def print_table(syms, label, ctrl, ack_block):
 
 # --------------------------------------------------------------------------
 def build_script(elf, tmp, chunk, run_timeout, poll_s, zero_ddr_bss, uart_ctrl=None,
-                 print_ctrl=None, print_ack=0, pcie=False):
+                 print_ctrl=None, print_ack=0, pcie=False, sum_only=False):
     """uart_ctrl: UART1 CTRL word to stream DDR segments over the USB-UART
     instead of JTAG; the payloads to send are returned in `uart`.
     pcie: the host writes the DDR segments over PCIe; payloads also in `uart`.
@@ -216,7 +233,8 @@ def build_script(elf, tmp, chunk, run_timeout, poll_s, zero_ddr_bss, uart_ctrl=N
         with open(printer, "wb") as f:
             f.write(struct.pack("<%dI" % len(PRINTER_WORDS), *PRINTER_WORDS))
         table = os.path.join(tmp, "print_table.bin")
-        blob, print_chars = print_table(syms, os.path.basename(elf), print_ctrl, print_ack)
+        blob, print_chars = print_table(syms, os.path.basename(elf), print_ctrl, print_ack,
+                                        pcie_outputs(syms) if sum_only else ())
         with open(table, "wb") as f:
             f.write(blob)
 
@@ -471,6 +489,21 @@ def pcie_send(dev, data, addr):
         os.close(fd)
 
 
+def pcie_read(dev, addr, size):
+    """Read DDR through the XDMA driver's card-to-host device."""
+    fd = os.open(dev, os.O_RDONLY)
+    try:
+        out, off = bytearray(), addr - DDR_BASE
+        while len(out) < size:
+            b = os.pread(fd, min(1 << 22, size - len(out)), off + len(out))
+            if not b:
+                raise OSError("short PCIe read at %#x" % (off + len(out)))
+            out += b
+        return bytes(out)
+    finally:
+        os.close(fd)
+
+
 PRINT_ACK_BLOCK = 256  # board waits for one ack byte after this many bytes
 
 
@@ -486,11 +519,14 @@ class UartReader(threading.Thread):
     waiting": ack once and pad the count up to that block boundary, so the
     count lines up with the board again. (The first version just acked once
     more and kept the short count; it then lagged by a block for good and
-    the board ran at one block per 0.2 s timeout: 337 KB in 244 s, 11/04.)"""
+    the board ran at one block per 0.2 s timeout: 337 KB in 244 s, 11/04.)
+    The exception is `quiet`: after one of these names the board is silent
+    because it is adding the words up, not because it waits."""
 
-    def __init__(self, fd):
+    def __init__(self, fd, quiet=()):
         super().__init__(daemon=True)
         self.fd, self.buf, self.stop = fd, bytearray(), threading.Event()
+        self.quiet = {name.encode() for name in quiet}
         self.acking, self.begin, self.acks, self.pad, self.resyncs = False, None, 0, 0, 0
 
     def ack(self, n):
@@ -513,7 +549,8 @@ class UartReader(threading.Thread):
                     due = self.counted() // PRINT_ACK_BLOCK - self.acks
                     if due > 0:
                         self.ack(due)
-            elif self.acking and self.begin is not None and b"@@END" not in self.buf:
+            elif self.acking and self.begin is not None and b"@@END" not in self.buf \
+                    and bytes(self.buf[self.buf.rfind(b"\n") + 1:]) not in self.quiet:
                 short = -self.counted() % PRINT_ACK_BLOCK
                 if short:
                     self.pad += short
@@ -598,12 +635,16 @@ def main():
     use_pcie = bool(a.pcie) and not a.no_pcie and not a.jtag
     if use_pcie and not os.access(a.pcie, os.W_OK):
         sys.exit("cannot write %s (driver loaded? permissions?); --no-pcie loads over the UART" % a.pcie)
+    # Large outputs come back over PCIe too, if the card-to-host device is there.
+    c2h = a.pcie.replace("_h2c_", "_c2h_")
+    read_back = use_pcie and use_uart and c2h != a.pcie and os.access(c2h, os.R_OK)
     tmp = tempfile.mkdtemp(prefix="ddr_run_")
     script, entry, segs, syms, total, n, uart, printing = build_script(
         a.elf, tmp, a.chunk, a.timeout, a.poll, a.zero_ddr_bss,
         uart_ctrl_word(a.baud) if use_uart and not use_pcie else None,
         None if a.no_print else uart_ctrl_word(a.baud),
-        PRINT_ACK_BLOCK if use_uart else 0, use_pcie)
+        PRINT_ACK_BLOCK if use_uart else 0, use_pcie, read_back)
+    big = pcie_outputs(syms) if read_back and printing else []
     print("==> %s: entry %#x, %d KB to DDR in %d pieces over %s" % (
         a.elf, entry, total // 1024, n, "PCIe " + a.pcie if use_pcie else
         "%s @ %d" % (a.uart, a.baud) if use_uart else "JTAG"))
@@ -616,7 +657,7 @@ def main():
     fd = open_uart(a.uart, a.baud) if use_uart else None
     reader = None
     if fd is not None and printing:
-        reader = UartReader(fd)
+        reader = UartReader(fd, big)
         reader.start()
     t0 = time.time()
     pick = ["-c", "adapter serial " + a.serial] if a.serial else []
@@ -669,6 +710,24 @@ def main():
         reader.stop.set()
         reader.join()
         board, text = board_results(bytes(reader.buf))
+        for name in big:
+            # The board sent "<name> =<sum>"; fill in the words from DDR. The sum
+            # is what the core itself sees, so a stale or wrong read shows up.
+            if board is None or name not in board:
+                continue
+            addr, size = syms[name]
+            ts = time.time()
+            try:
+                data = pcie_read(c2h, addr, size & ~3)
+            except OSError as e:
+                print("==> PCIe read of %s failed: %s" % (name, e))
+                continue
+            dt = time.time() - ts
+            words = ["%08x" % x for x in struct.unpack("<%dI" % (len(data) // 4), data)]
+            text = re.sub(r"(?m)^%s +=" % re.escape(name), lambda m: "%s %s =" % (name, " ".join(words)), text, count=1)
+            board, _ = board_results(text.encode())
+            print("==> PCIe read %s: %d KB in %.4f s, sum %s the board's" % (
+                name, len(data) // 1024, dt, "matches" if board[name][1] else "DIFFERS from"))
         os.makedirs(results_dir(), exist_ok=True)
         outf = os.path.join(results_dir(), "%s-%s.uart.txt" % (
             os.path.basename(a.elf), time.strftime("%Y%m%d-%H%M%S")))

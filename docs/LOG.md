@@ -404,6 +404,15 @@ CoralNPU (상류 `google-coral/coralnpu` @ 15573b69) 를 AMD VCU118 (xcvu9p-flga
 - **드라이버 부팅 자동 적재 확인** (`vcu118-xdma`, 손대지 않고 `/dev/xdma0_h2c_0` 생김)
 - 리부트 뒤 PCIe 적재: lenet5 605.1 ms, charrnn 3483.1 ms, argmax 7 · 53, 17/17
 - 이어서 vgg(추론 88.4 s, 전체 108.2 s, 92 tulip, 17/17), yolo(추론 약 794 s, 전체 823.5 s, 959, person 4 · bus 1, 16/16)도 통과 → 4종 모두 12/28 과 같음
+- **PCIe 링크 끊김 (11:39~11:53 사이):** 11:39 yolo 적재는 PCIe 로 됐고, 11:53:23 CI 의 lenet5 적재가 시간 초과
+  - 카드 설정 영역이 전부 `ff`, 서버 슬롯(00:01.0)은 LnkSta 2.5 GT/s, DLActive 0, Presence Detect 0(카드 없음). 커널 로그에 AER·재설정 기록 없음
+  - 같은 때 JTAG·UART·DDR4·CoralNPU 는 정상 → FPGA 전원과 회로는 살아 있고 PCIe 만 끊김
+  - 카드 remove/rescan, `coral program` 재적재, 포트 링크 off/on·retrain 모두 효과 없음 (12/28 에는 재적재로 2/2 복귀). 원인 미상, 카드 접촉 확인 필요
+- `coral model`: 카드가 `ff` 로 읽히면 경고하고 UART 로 적재 (장치 파일은 링크가 끊겨도 남아 있음)
+- **큰 출력(DDR4, 4 KB 이상)은 PCIe 로 읽게 함.** 보드는 합계만 UART 로 보내고(`result_printer.S` bit 30), 서버가 읽은 값의 합과 비교. yolo 출력 862 KB 를 글자로 받던 23 s 를 줄이려는 것
+  - 확인: UART 적재 lenet5 회귀 통과, 모델 이미지 821 KB 를 보드가 1 s 안에 합산해 기대값과 일치
+  - **미확인:** PCIe 로 실제로 읽는 부분 (링크가 끊겨 시험 못 함)
+- CI: `coral-infer-*` 태그 실행 추가, 손으로 쓰는 중이면 최대 30분 대기 (첫 실행이 손으로 돌리던 yolo 와 겹쳐 실패)
 
 ## [진행 예정]
 

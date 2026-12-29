@@ -17,7 +17,9 @@
 #       the VM (11/04, yolo); the host acks each burst it reads
 #   +12 entries {name, addr, n}, ended by name = 0
 #       name  ITCM address of a NUL-terminated label
-#       n     words to print in hex; bit 31 set = text, up to n bytes or NUL
+#       n     words to print in hex; bit 31 set = text, up to n bytes or NUL;
+#             bit 30 set = only add the words up and print the sum (large
+#             outputs in DDR: the host reads the words itself over PCIe)
 # Output, one line per entry:
 #   "<label> <hex word> ... =<hex 32-bit sum of the words>"  or  "<label> <text>"
 # Only loads from ITCM (a store there would fault).
@@ -48,6 +50,8 @@ name:
 body:
         bltz    a5, text
         li      s3, 0                   # sum of the words
+        slli    a6, a5, 1
+        bltz    a6, sumonly
 words:
         beqz    a5, sum
         li      a0, 32
@@ -66,6 +70,15 @@ sum:
         add     a6, s3, zero
         jal     s4, puthex
         j       eol
+sumonly:
+        slli    a5, a5, 2               # drop the flags: word count
+        srli    a5, a5, 2
+8:      beqz    a5, sum
+        lw      a6, 0(a4)
+        add     s3, s3, a6
+        addi    a4, a4, 4
+        addi    a5, a5, -1
+        j       8b
 text:
         slli    a5, a5, 1               # drop the text flag: byte count
         srli    a5, a5, 1
